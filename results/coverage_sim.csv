@@ -1,0 +1,46 @@
+errors,n,method,coverage,median width
+normal,25,classical,0.954,1499.4313659165164
+normal,25,HC3,0.949,1642.452601168293
+normal,25,pairs bootstrap,0.928,1552.673434746879
+normal,25,PI at x=1,0.95,
+normal,25,PI at x=15,0.952,
+normal,100,classical,0.947,696.33089629408
+normal,100,HC3,0.942,703.7634795955177
+normal,100,pairs bootstrap,0.936,682.1760854127733
+normal,100,PI at x=1,0.942,
+normal,100,PI at x=15,0.9515,
+normal,500,classical,0.947,304.52349251261285
+normal,500,HC3,0.9445,305.7736532185638
+normal,500,pairs bootstrap,0.9445,302.1901989208902
+normal,500,PI at x=1,0.95,
+normal,500,PI at x=15,0.9545,
+heteroskedastic,25,classical,0.711,1653.2560273346505
+heteroskedastic,25,HC3,0.891,2771.0642603671818
+heteroskedastic,25,pairs bootstrap,0.8935,2205.6823073491346
+heteroskedastic,25,PI at x=1,0.9995,
+heteroskedastic,25,PI at x=15,0.658,
+heteroskedastic,100,classical,0.663,795.3478302112039
+heteroskedastic,100,HC3,0.922,1480.8109969557527
+heteroskedastic,100,pairs bootstrap,0.9205,1336.4244978085273
+heteroskedastic,100,PI at x=1,1.0,
+heteroskedastic,100,PI at x=15,0.6625,
+heteroskedastic,500,classical,0.6445,358.0103506052685
+heteroskedastic,500,HC3,0.9325,730.8997109655777
+heteroskedastic,500,pairs bootstrap,0.9255,701.7603418829954
+heteroskedastic,500,PI at x=1,1.0,
+heteroskedastic,500,PI at x=15,0.686,
+heavy-tailed,25,classical,0.947,1323.0541312743053
+heavy-tailed,25,HC3,0.9585,1351.1551769273592
+heavy-tailed,25,pairs bootstrap,0.9165,1316.6839246494196
+heavy-tailed,25,PI at x=1,0.946,
+heavy-tailed,25,PI at x=15,0.942,
+heavy-tailed,100,classical,0.945,641.4076939405702
+heavy-tailed,100,HC3,0.951,613.8876639093505
+heavy-tailed,100,pairs bootstrap,0.929,603.4903943513543
+heavy-tailed,100,PI at x=1,0.9505,
+heavy-tailed,100,PI at x=15,0.9425,
+heavy-tailed,500,classical,0.955,289.8811451298129
+heavy-tailed,500,HC3,0.957,278.2807584901019
+heavy-tailed,500,pairs bootstrap,0.949,275.0467973642192
+heavy-tailed,500,PI at x=1,0.947,
+heavy-tailed,500,PI at x=15,0.9565,
