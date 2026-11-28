@@ -1,0 +1,23 @@
+name: tests
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -e ".[dev]"
+      - run: ruff check src tests experiments
+      - run: pytest -q
+      # quick smoke run of the analysis scripts
+      - run: |
+          python experiments/original_25.py > /dev/null
+          python experiments/extended_500.py > /dev/null
+          python experiments/coverage_sim.py --reps 50 --boot 99 > /dev/null
