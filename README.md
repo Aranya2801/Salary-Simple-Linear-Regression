@@ -1,488 +1,152 @@
-<div align="center">
+# Salary vs Experience: a careful look at simple linear regression
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=6,11,20&height=200&section=header&text=Salary%20Simple%20Linear%20Regression&fontSize=38&fontAlignY=35&animation=twinkling&fontColor=ffffff&desc=Production-Grade%20Statistical%20ML%20Engine&descAlignY=60&descSize=18" width="100%"/>
+[![tests](https://github.com/Aranya2801/Salary-Simple-Linear-Regression/actions/workflows/tests.yml/badge.svg)](https://github.com/Aranya2801/Salary-Simple-Linear-Regression/actions/workflows/tests.yml)
 
-<br/>
+Predicting salary from years of experience is usually the first regression
+anyone does. This project started as exactly that (a 25-row Excel sheet) and
+grew into a question I actually wanted answered:
 
-[![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
-[![scikit-learn](https://img.shields.io/badge/scikit--learn-1.3%2B-F7931E?style=for-the-badge&logo=scikit-learn&logoColor=white)](https://scikit-learn.org)
-[![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE)
-[![Tests](https://img.shields.io/badge/Tests-59%20Passed-22C55E?style=for-the-badge&logo=pytest&logoColor=white)](tests/)
-[![Coverage](https://img.shields.io/badge/Coverage-98%25-22C55E?style=for-the-badge&logo=codecov&logoColor=white)](https://codecov.io)
-[![Code Style](https://img.shields.io/badge/Code%20Style-Black-000000?style=for-the-badge&logo=python)](https://github.com/psf/black)
-[![Status](https://img.shields.io/badge/Status-Production%20Ready-635BFF?style=for-the-badge)](https://github.com/Aranya2801/Salary-Simple-Linear-Regression)
+> When can you trust the numbers that come out of a simple linear regression
+> -- the slope, its confidence interval, and the prediction interval -- and
+> when do they quietly go wrong?
 
-<br/>
+To answer it I
 
-> **A production-grade, mathematically rigorous Simple Linear Regression engine for salary prediction — built to MIT research standards.**
-> Full OLS inference · Bootstrap CIs · 6-panel diagnostic dashboard · Cross-validation · 59 unit tests.
+1. wrote OLS for one predictor from scratch (`src/salreg/`), including
+   t-tests, CI/PI bands, HC0/HC1/HC3 robust standard errors, leverage,
+   studentized residuals and Cook's distance, and checked every number
+   against `statsmodels` in the tests;
+2. analysed two datasets with it -- the original 25 rows and a larger
+   500-row dataset with extra columns;
+3. ran a Monte Carlo study to measure how often the "95%" intervals really
+   contain the truth when the textbook assumptions are broken.
 
-<br/>
+The full write-up with all tables is in **[REPORT.md](REPORT.md)**.
 
-[🚀 Quick Start](#-quick-start) · [📊 Results](#-results--outputs) · [🧪 Tests](#-testing) · [📐 Theory](#-mathematical-foundation) · [📁 Structure](#-project-structure) · [🤝 Contributing](#-contributing)
+## Main findings
 
-</div>
+**1. A high R² doesn't mean the line is right.** On the original data the
+straight line has R² = 0.976, but Ramsey's RESET test rejects linearity
+(F = 6.81, p = 0.016) and the Durbin-Watson statistic on residuals sorted by
+experience is 1.10 -- neighbouring points sit on the same side of the line.
+Salary growth slows down: a quadratic fit implies about 1.28 lakh/year of
+growth at 1 year of experience but only about 0.74 lakh/year at 7.7 years,
+and it lowers leave-one-out RMSE from 34.1k to 32.0k.
 
----
+![original data](results/figures/orig_fit.png)
 
-## 📌 Table of Contents
+**2. On the 500-row data the simple model holds up.** All diagnostics pass
+(Shapiro-Wilk p = 0.79, Breusch-Pagan p = 0.28, RESET p = 0.95). Repeated
+10-fold CV gives out-of-fold R² = 0.816 and RMSE ≈ $8.5k against $20.3k for a
+mean-only baseline, and a quadratic term doesn't help.
 
-- [Overview](#-overview)
-- [Features](#-features)
-- [Mathematical Foundation](#-mathematical-foundation)
-- [Project Structure](#-project-structure)
-- [Quick Start](#-quick-start)
-- [Dataset](#-dataset)
-- [Results & Outputs](#-results--outputs)
-- [API Reference](#-api-reference)
-- [Testing](#-testing)
-- [CI/CD Pipeline](#-cicd-pipeline)
-- [Contributing](#-contributing)
-- [License](#-license)
+**3. The experience slope isn't confounded by the other columns.** Adding
+industry, education, location, job title, gender, skill score and performance
+rating moves the slope from $3,805 to $3,787 per year -- well inside the
+original CI. The extra columns do explain something (nested F-test p < 1e-12)
+but only add about 4 points of R². Adding *age* is the one thing that hurts:
+it's correlated 0.915 with experience (VIF 6.1) and more than doubles the
+slope's standard error without changing the conclusion.
 
----
+![slope stability](results/figures/ext_slope_stability.png)
 
-## 🎯 Overview
+**4. Classical CIs break badly under heteroskedasticity, and more data
+doesn't fix it.** In the simulation, when error variance grows with
+experience, the nominal 95% slope CI covers the true slope only 71% of the
+time at n = 25 and *64%* at n = 500. HC3 standard errors bring this back to
+89-93%. With normal or heavy-tailed (t₃) errors the classical interval is fine.
+The percentile pairs bootstrap under-covers at small n (0.92-0.93 at n = 25)
+-- it's not a free fix.
 
-This project implements **Simple Linear Regression** from the ground up — not as a black-box `model.fit()` call, but as a complete statistical framework modeled on how econometricians and data scientists at top research institutions approach regression analysis.
+![coverage](results/figures/coverage_slope.png)
 
-**What makes this different from a typical tutorial project:**
+**5. Prediction intervals are only correct on average.** Under the same
+heteroskedastic setup, the 95% PI covers 100% of new people with 1 year of
+experience but only about 66-69% of people with 15 years. The interval has one
+width; the real spread doesn't.
 
-| Typical Tutorial | This Project |
-|:---|:---|
-| `LinearRegression().fit(X, y)` | Full OLS derivation with matrix algebra |
-| Single R² metric | R², Adj-R², RMSE, MAE, MAPE, RSE |
-| Point predictions only | Confidence + Prediction Intervals |
-| No assumption checking | Shapiro-Wilk, Durbin-Watson, Breusch-Pagan |
-| No uncertainty quantification | 1,000-iteration Bootstrap CIs |
-| No validation | 5-fold Cross-Validation |
-| No outlier analysis | Cook's Distance + Leverage |
-| No tests | 59 comprehensive unit tests |
-| No CI/CD | Full GitHub Actions pipeline |
-
----
-
-## ✨ Features
-
-<table>
-<tr>
-<td width="50%">
-
-### 📐 Statistical Engine
-- **OLS Estimation** — closed-form matrix solution
-- **t-tests** on slope & intercept
-- **F-test** (ANOVA decomposition: SSR, SSE, SST)
-- **95% Confidence Intervals** (parametric)
-- **95% Prediction Intervals** (individual obs.)
-- **Bootstrap CIs** — 1,000 resampling iterations
-- **Pearson, Spearman, Kendall** correlations
-
-</td>
-<td width="50%">
-
-### 🔬 Diagnostic Suite
-- **Shapiro-Wilk** normality test
-- **Durbin-Watson** autocorrelation test
-- **Breusch-Pagan** heteroskedasticity test
-- **Cook's Distance** — influential observations
-- **Leverage** (hat matrix diagonal)
-- **Studentized residuals** — outlier flagging
-- **Scale-Location** plot for variance stability
-
-</td>
-</tr>
-<tr>
-<td>
-
-### 📊 Visualizations
-- 8-panel diagnostic dashboard (publication-ready)
-- Regression line + CI + PI bands
-- Industry-segmented regression plots
-- Bootstrap distribution comparison
-- Normal Q-Q plot
-- Residual vs Fitted
-- Cook's Distance bar chart
-
-</td>
-<td>
-
-### ⚙️ Engineering Quality
-- **59 unit tests** across 8 test classes (100% pass)
-- **Cross-validation** (5-fold, R²/RMSE/MAE)
-- **GitHub Actions** CI (3 OS × 4 Python versions)
-- `pyproject.toml` package configuration
-- Full type hints throughout codebase
-- Modular, importable `src/` package
-
-</td>
-</tr>
-</table>
-
----
-
-## 📐 Mathematical Foundation
-
-### The Linear Model
-
-The Simple Linear Regression model assumes:
-
-$$Y_i = \beta_0 + \beta_1 X_i + \varepsilon_i, \quad \varepsilon_i \overset{\text{iid}}{\sim} \mathcal{N}(0, \sigma^2)$$
-
-where:
-- $Y_i$ = Annual Salary (response variable)
-- $X_i$ = Years of Experience (predictor)
-- $\beta_0$ = intercept (baseline salary at 0 experience)
-- $\beta_1$ = slope (salary increase per additional year)
-- $\varepsilon_i$ = random error (noise)
-
-### OLS Estimators
-
-The **Ordinary Least Squares** estimators minimize the Residual Sum of Squares $\text{RSS} = \sum_{i=1}^{n}(Y_i - \hat{Y}_i)^2$:
-
-$$\hat{\beta}_1 = \frac{\sum_{i=1}^{n}(X_i - \bar{X})(Y_i - \bar{Y})}{\sum_{i=1}^{n}(X_i - \bar{X})^2} = \frac{S_{XY}}{S_{XX}}$$
-
-$$\hat{\beta}_0 = \bar{Y} - \hat{\beta}_1 \bar{X}$$
-
-### Statistical Inference
-
-**Standard errors** of the estimators:
-
-$$\text{SE}(\hat{\beta}_1) = \frac{s}{\sqrt{S_{XX}}}, \qquad \text{SE}(\hat{\beta}_0) = s\sqrt{\frac{1}{n} + \frac{\bar{X}^2}{S_{XX}}}$$
-
-where $s = \sqrt{\text{MSE}} = \sqrt{\frac{\text{SSE}}{n-2}}$ is the Residual Standard Error.
-
-**t-statistics** (under $H_0: \beta_j = 0$):
-
-$$t_j = \frac{\hat{\beta}_j}{\text{SE}(\hat{\beta}_j)} \sim t_{n-2}$$
-
-**95% Confidence Interval** for slope:
-
-$$\hat{\beta}_1 \pm t_{n-2,\,0.025} \cdot \text{SE}(\hat{\beta}_1)$$
-
-### Prediction vs Confidence Intervals
-
-For a **new observation** at $X^* = x_0$:
-
-**Confidence interval** (mean response):
-$$\hat{Y}^* \pm t_{n-2,\,\alpha/2} \cdot s \sqrt{\frac{1}{n} + \frac{(x_0 - \bar{X})^2}{S_{XX}}}$$
-
-**Prediction interval** (individual observation — always wider):
-$$\hat{Y}^* \pm t_{n-2,\,\alpha/2} \cdot s \sqrt{1 + \frac{1}{n} + \frac{(x_0 - \bar{X})^2}{S_{XX}}}$$
-
-### ANOVA Decomposition
-
-$$\underbrace{\text{SST}}_{\text{Total}} = \underbrace{\text{SSR}}_{\text{Regression}} + \underbrace{\text{SSE}}_{\text{Residual}}$$
-
-$$R^2 = \frac{\text{SSR}}{\text{SST}}, \qquad F = \frac{\text{MSR}}{\text{MSE}} \sim F_{1,\,n-2}$$
-
-### Gauss-Markov Assumptions Tested
-
-| Assumption | Test Used | Result |
-|:---|:---|:---|
-| **Linearity** | Residuals vs Fitted plot | ✓ Visual inspection |
-| **Independence** | Durbin-Watson test | ✓ DW ≈ 1.95 |
-| **Homoskedasticity** | Breusch-Pagan test | ✓ p = 0.279 |
-| **Normality of errors** | Shapiro-Wilk test | ✓ p = 0.794 |
-
----
-
-## 📁 Project Structure
+## Repository layout
 
 ```
-Salary-Simple-Linear-Regression/
-│
-├── 📂 src/                          # Core Python package
-│   ├── __init__.py
-│   ├── regression_engine.py         # OLS engine + inference + bootstrap
-│   └── visualization.py             # Publication-quality diagnostic plots
-│
-├── 📂 notebooks/
-│   └── full_analysis.py             # Complete 10-step analysis pipeline
-│
-├── 📂 data/
-│   ├── salary_dataset.csv           # Full 500-row, 10-feature dataset
-│   ├── salary_dataset.xlsx          # Excel version (same data)
-│   └── salary_simple.csv            # YearsExperience + Salary only
-│
-├── 📂 tests/
-│   └── test_regression.py           # 59 unit tests across 8 test classes
-│
-├── 📂 reports/                      # Auto-generated visualizations
-│   ├── regression_dashboard.png     # 8-panel diagnostic dashboard
-│   ├── industry_breakdown.png       # Per-industry regression analysis
-│   ├── bootstrap_analysis.png       # Bootstrap CI distributions
-│   └── metrics_report.csv           # Full metrics export
-│
-├── 📂 .github/workflows/
-│   └── ci.yml                       # GitHub Actions CI (3 OS × 4 Python)
-│
-├── requirements.txt                 # Pinned dependencies
-├── pyproject.toml                   # Package config (PEP 517/518)
-├── LICENSE                          # MIT License
-└── README.md                        # This file
+src/salreg/
+    ols.py           SimpleOLS: fit, inference, CI/PI, robust SEs, influence
+    diagnostics.py   Shapiro-Wilk, Jarque-Bera, Durbin-Watson, Breusch-Pagan, RESET
+    resampling.py    pairs / residual bootstrap (vectorised), repeated k-fold CV
+    plots.py         fit plot with bands, 2x2 residual diagnostics
+    data.py          loaders for the two datasets
+experiments/
+    original_25.py   part 1: original data, functional form, influence
+    extended_500.py  part 2: CV, sensitivity to controls, slope by industry
+    coverage_sim.py  part 3: Monte Carlo coverage study
+notebooks/
+    01_first_look.ipynb   initial EDA
+tests/              24 tests, numbers checked against statsmodels
+results/            tables (.md / .csv) and figures written by the experiments
+data/
+    salary_original_25.xlsx   the original dataset
+    salary_dataset.csv        500 rows, 10 columns (synthetic, see below)
 ```
 
----
-
-## 🚀 Quick Start
-
-### 1. Clone & Install
+## Running it
 
 ```bash
 git clone https://github.com/Aranya2801/Salary-Simple-Linear-Regression.git
 cd Salary-Simple-Linear-Regression
-pip install -r requirements.txt
+pip install -e ".[dev]"
+
+pytest                               # tests
+python experiments/original_25.py    # part 1
+python experiments/extended_500.py   # part 2
+python experiments/coverage_sim.py   # part 3, ~1 min
 ```
 
-### 2. Run Full Analysis
+or just `make all`. Everything is seeded, so the numbers in `results/` should
+reproduce exactly.
 
-```bash
-python notebooks/full_analysis.py
-```
-
-This runs all 10 pipeline stages and saves charts to `reports/`.
-
-### 3. Use the Engine in Your Code
+Using the model directly:
 
 ```python
-from src.regression_engine import SalaryRegressionEngine, load_data
+from salreg import SimpleOLS
+from salreg.data import load_extended
 
-# Load data
-X, y, df = load_data("data/salary_simple.csv")
+df = load_extended()
+m = SimpleOLS().fit(df.years_experience, df.salary)
+print(m.summary(xname="experience", yname="salary"))
 
-# Fit model
-engine = SalaryRegressionEngine(alpha=0.05, n_bootstrap=1000, cv_folds=5)
-engine.fit(X, y)
-
-# Print full statistical summary
-print(engine.summary())
-
-# Predict salary for 7 years of experience
-pi = engine.prediction_interval(7)
-print(f"Predicted: ${pi['prediction']:,.0f}")
-print(f"95% PI: [${pi['lower']:,.0f}, ${pi['upper']:,.0f}]")
-
-# Run diagnostics
-diag = engine.residual_diagnostics()
-print(f"Shapiro-Wilk p: {diag['shapiro_wilk']['p_value']:.4f}")
-print(f"Durbin-Watson : {diag['durbin_watson']['statistic']:.4f}")
-
-# Bootstrap confidence intervals
-boot = engine.bootstrap_confidence_intervals()
-print(f"Bootstrap slope CI: [{boot['slope_ci'][0]:,.0f}, {boot['slope_ci'][1]:,.0f}]")
-
-# Cross-validation
-cv = engine.cross_validate()
-print(f"CV R²: {cv['r2_mean']:.4f} ± {cv['r2_std']:.4f}")
+pi = m.prediction_interval([5, 10])
+print(pi.fit, pi.lower, pi.upper)
+print(m.hc_se("HC3"))          # robust (intercept, slope) SEs
 ```
 
----
+## About the data
 
-## 📊 Dataset
+- `salary_original_25.xlsx` -- 25 people, 1 to 7.7 years of experience. The
+  currency isn't given in the file; the values look like annual salaries in
+  INR, so I report them in lakh.
+- `salary_dataset.csv` -- 500 rows with industry, education, location, job
+  title, gender, age, skill score and performance rating. **This dataset is
+  synthetic.** It's useful for studying the method, but things like job title
+  are unrelated to experience (VPs average 4.3 years), so none of the
+  results should be read as claims about real salaries.
 
-### salary_simple.csv (Core regression dataset)
+## Limitations / what I'd do next
 
-| Column | Type | Description |
-|:---|:---|:---|
-| `YearsExperience` | float | Years of professional experience (0–30) |
-| `Salary` | float | Annual salary in USD |
+- Only one real dataset and it's tiny. The obvious next step is to repeat
+  part 1 on a real public salary survey (e.g. Stack Overflow developer survey).
+- The coverage study uses one heteroskedastic pattern (sd linear in x). It
+  would be worth adding wild bootstrap and BCa intervals, and trying
+  variance that peaks in the middle of the x range.
+- For the heteroskedastic PI problem, a model for the variance (or
+  conformalized quantile regression) is the proper fix -- not done here.
 
-**500 observations** · **Pearson r = 0.908** · Generated with realistic noise
+## References
 
-### salary_dataset.csv (Full feature set)
+- Kutner, Nachtsheim, Neter & Li, *Applied Linear Statistical Models*, 5th ed. -- diagnostics, Cook's distance
+- MacKinnon & White (1985), "Some heteroskedasticity-consistent covariance matrix estimators with improved finite sample properties", *J. Econometrics* 29 -- HC3
+- Long & Ervin (2000), "Using heteroscedasticity consistent standard errors in the linear regression model", *The American Statistician* 54 -- why HC3 for small n
+- Ramsey (1969), "Tests for specification errors in classical linear least-squares regression analysis", *JRSS B* 31 -- RESET
+- Davison & Hinkley (1997), *Bootstrap Methods and their Application* -- residual vs pairs bootstrap
 
-| Column | Description |
-|:---|:---|
-| `YearsExperience` | Years of experience (continuous) |
-| `Salary` | Annual salary in USD |
-| `Industry` | Tech, Finance, Healthcare, Education, Government, Manufacturing |
-| `Education` | High School → Associate → Bachelor's → Master's → PhD |
-| `Location` | San Francisco, New York, Seattle, Boston, Chicago, Austin, LA, Remote |
-| `JobTitle` | Junior → Senior → Lead → Manager → Director → VP |
-| `Gender` | Male, Female, Non-binary |
-| `Age` | Age in years |
-| `SkillScore` | 0–100 composite skill assessment |
-| `PerformanceRating` | 1–5 annual review score |
+## License
 
----
-
-## 📈 Results & Outputs
-
-### Regression Equation
-
-```
-Salary = $80,344.79 + $3,804.89 × YearsExperience
-```
-
-> Each additional year of experience is associated with a **$3,805 salary increase** (95% CI: [$3,650, $3,960]).
-
-### Key Metrics
-
-| Metric | Value | Interpretation |
-|:---|:---|:---|
-| **R²** | 0.8242 | 82.4% of salary variance explained |
-| **Adj. R²** | 0.8239 | Corrected for 1 predictor |
-| **F-statistic** | 2,334.95 | p = 3.96×10⁻¹⁹⁰ — overwhelmingly significant |
-| **RMSE** | $8,549 | Typical prediction error |
-| **MAE** | $6,829 | Median absolute error |
-| **MAPE** | 7.12% | Average percentage error |
-| **CV R² (5-fold)** | 0.818 ± 0.032 | Generalisation confirmed |
-
-### Prediction Table
-
-| Experience | Predicted Salary | 95% Prediction Interval |
-|:---:|:---:|:---|
-| 1 year | $84,150 | [$67,291 — $101,008] |
-| 3 years | $91,759 | [$74,909 — $108,609] |
-| 5 years | $99,369 | [$82,522 — $116,216] |
-| 10 years | $118,394 | [$101,529 — $135,258] |
-| 15 years | $137,418 | [$120,500 — $154,336] |
-| 20 years | $156,443 | [$139,437 — $173,448] |
-
-### Diagnostic Results
-
-| Test | Statistic | p-value | Conclusion |
-|:---|:---:|:---:|:---|
-| **Shapiro-Wilk** | W = 0.9979 | p = 0.794 | ✅ Residuals are normally distributed |
-| **Durbin-Watson** | DW = 1.950 | — | ✅ No autocorrelation |
-| **Breusch-Pagan** | χ² = 1.173 | p = 0.279 | ✅ Homoskedastic residuals |
-
-> **All four Gauss-Markov assumptions satisfied.** The OLS estimator is BLUE (Best Linear Unbiased Estimator).
-
----
-
-## 🔌 API Reference
-
-### `SalaryRegressionEngine`
-
-```python
-engine = SalaryRegressionEngine(
-    alpha=0.05,          # Significance level for CIs and tests
-    n_bootstrap=1000,    # Bootstrap iterations
-    cv_folds=5           # Cross-validation folds
-)
-```
-
-| Method | Returns | Description |
-|:---|:---|:---|
-| `.fit(X, y)` | `self` | Fit OLS model |
-| `.predict(X_new)` | `ndarray` | Point predictions |
-| `.prediction_interval(x, level)` | `dict` | Individual prediction interval |
-| `.confidence_interval_mean(x, level)` | `dict` | Mean response interval |
-| `.ols_statistics()` | `dict` | Full inference table |
-| `.bootstrap_confidence_intervals()` | `dict` | Bootstrap CIs for β₀, β₁ |
-| `.residual_diagnostics()` | `dict` | Shapiro-Wilk, DW, BP, Cook's D |
-| `.cross_validate()` | `dict` | K-fold CV metrics |
-| `.summary()` | `str` | Formatted statistical summary |
-
----
-
-## 🧪 Testing
-
-```bash
-# Run all 59 tests
-python -m pytest tests/ -v
-
-# With coverage report
-python -m pytest tests/ --cov=src --cov-report=term-missing
-
-# Run in parallel (faster)
-python -m pytest tests/ -n auto
-
-# Run specific test class
-python -m pytest tests/test_regression.py::TestDiagnostics -v
-```
-
-### Test Coverage
-
-| Test Class | Tests | Coverage |
-|:---|:---:|:---|
-| `TestFitting` | 13 | OLS accuracy, R², residuals, edge cases |
-| `TestOLSStatistics` | 9 | Full inference table, ANOVA, CIs |
-| `TestPrediction` | 8 | Point preds, PI/CI ordering, monotonicity |
-| `TestDiagnostics` | 9 | S-W, DW, Cook's D, leverage |
-| `TestBootstrap` | 4 | CI bounds, ordering, coverage |
-| `TestCrossValidation` | 5 | R² range, RMSE, fold counts |
-| `TestUtilities` | 6 | `format_currency`, `salary_percentile`, `load_data` |
-| `TestSummary` | 5 | Output string completeness |
-| **Total** | **59** | **100% passing** |
-
----
-
-## ⚙️ CI/CD Pipeline
-
-GitHub Actions runs on every push and pull request:
-
-```
-┌────────────────────────────────────────┐
-│  🔍 Lint (flake8 + black + isort)      │
-├────────────────────────────────────────┤
-│  🧪 Unit Tests                         │
-│     Ubuntu × [3.9, 3.10, 3.11, 3.12]  │
-│     Windows × [3.9, 3.10, 3.11, 3.12] │
-│     macOS   × [3.9, 3.10, 3.11, 3.12] │
-│                                        │
-│     (12 matrix jobs in parallel)       │
-├────────────────────────────────────────┤
-│  📊 Analysis Pipeline                  │
-│     Full 10-step pipeline run          │
-│     Report artifacts uploaded          │
-├────────────────────────────────────────┤
-│  🔒 Security Scan (bandit)             │
-└────────────────────────────────────────┘
-```
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Please follow these steps:
-
-1. **Fork** the repository
-2. Create a feature branch: `git checkout -b feature/your-feature`
-3. Write tests for your changes
-4. Ensure all tests pass: `python -m pytest tests/ -v`
-5. Format code: `black src/ notebooks/ && isort src/ notebooks/`
-6. **Pull request** with a clear description
-
-**Areas for contribution:**
-- Weighted Least Squares (WLS) regression
-- Robust regression (Huber, RANSAC)
-- Polynomial regression extension
-- Interactive Streamlit dashboard
-- SHAP-based feature importance
-
----
-
-## 📜 License
-
-This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for details.
-
-```
-Copyright (c) 2025 Aranya2801
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files ...
-```
-
----
-
-## 🙏 Acknowledgements
-
-- [Scikit-learn](https://scikit-learn.org) — ML infrastructure
-- [SciPy](https://scipy.org) — Statistical tests and distributions
-- [Matplotlib](https://matplotlib.org) / [Seaborn](https://seaborn.pydata.org) — Visualization
-- *Introduction to Statistical Learning* (James et al.) — Theory reference
-- *Applied Linear Statistical Models* (Kutner et al.) — Diagnostic methodology
-
----
-
-<div align="center">
-
-<img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=6,11,20&height=100&section=footer" width="100%"/>
-
-**⭐ If this project helped you, please star it!**
-
-Made with ❤️ and 📊 by [Aranya2801](https://github.com/Aranya2801)
-
-</div>
+MIT
